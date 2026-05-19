@@ -1,0 +1,714 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>POS Release Note 產生器</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Noto+Sans+TC:wght@300;400;500;700&display=swap');
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #0f1117; --surface: #1a1d27; --surface2: #22263a; --border: #2e3248;
+    --accent: #4f6ef7; --text: #e8eaf6; --text2: #8b90b8; --text3: #555a7a;
+    --green: #10b981; --amber: #f59e0b; --red: #ef4444; --radius: 8px;
+  }
+  body { background: var(--bg); color: var(--text); font-family: 'Noto Sans TC', sans-serif; font-weight: 300; min-height: 100vh; padding: 40px 24px; }
+  .container { max-width: 900px; margin: 0 auto; }
+  header { margin-bottom: 36px; }
+  .logo { font-family: 'IBM Plex Mono', monospace; font-size: 11px; color: var(--accent); letter-spacing: 3px; text-transform: uppercase; margin-bottom: 10px; }
+  h1 { font-size: 26px; font-weight: 700; }
+  h1 span { color: var(--accent); }
+  .subtitle { color: var(--text2); font-size: 13px; margin-top: 6px; }
+  .steps { display: flex; gap: 6px; margin-bottom: 28px; }
+  .step { flex: 1; padding: 9px 12px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); font-family: 'IBM Plex Mono', monospace; font-size: 10px; color: var(--text3); display: flex; align-items: center; gap: 7px; transition: all 0.25s; }
+  .step.active { border-color: var(--accent); color: var(--accent); background: rgba(79,110,247,0.08); }
+  .step.done { border-color: var(--green); color: var(--green); background: rgba(16,185,129,0.06); }
+  .step-num { width: 17px; height: 17px; border-radius: 50%; border: 1px solid currentColor; display: flex; align-items: center; justify-content: center; font-size: 9px; flex-shrink: 0; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 22px; margin-bottom: 14px; }
+  .card-title { font-family: 'IBM Plex Mono', monospace; font-size: 10px; color: var(--text2); letter-spacing: 2px; text-transform: uppercase; margin-bottom: 16px; display: flex; align-items: center; gap: 8px; }
+  .card-title::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+  .source-btn {
+    flex: 1; padding: 10px; border-radius: var(--radius);
+    background: var(--surface2); border: 1.5px solid var(--border);
+    color: var(--text2); font-family: 'Noto Sans TC', sans-serif;
+    font-size: 14px; font-weight: 500; cursor: pointer;
+    display: flex; align-items: center; justify-content: center; gap: 7px;
+    transition: all 0.2s;
+  }
+  .source-btn:hover { border-color: var(--text2); color: var(--text); }
+  .source-btn.active { border-color: var(--accent); color: var(--accent); background: rgba(79,110,247,0.1); }
+  .btn-add-row {
+    margin-top: 12px; width: 100%; padding: 9px;
+    background: transparent; border: 1px dashed var(--border);
+    border-radius: var(--radius); color: var(--text3);
+    font-family: 'IBM Plex Mono', monospace; font-size: 11px;
+    cursor: pointer; transition: all 0.2s;
+  }
+  .btn-add-row:hover { border-color: var(--accent); color: var(--accent); }
+  .btn-del-row {
+    background: transparent; border: none; cursor: pointer;
+    color: var(--text3); font-size: 14px; padding: 4px; border-radius: 4px;
+    transition: all 0.15s; line-height: 1;
+  }
+  .btn-del-row:hover { color: var(--red); background: rgba(239,68,68,0.1); }
+  .upload-zone { border: 1.5px dashed var(--border); border-radius: var(--radius); padding: 28px 16px; text-align: center; cursor: pointer; transition: all 0.2s; position: relative; }
+  .upload-zone:hover { border-color: var(--accent); background: rgba(79,110,247,0.04); }
+  .upload-zone.has-file { border-color: var(--green); border-style: solid; background: rgba(16,185,129,0.04); }
+  .upload-zone.drag-over { border-color: var(--accent); background: rgba(79,110,247,0.08); }
+  .upload-zone input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+  .upload-icon { font-size: 26px; margin-bottom: 8px; }
+  .upload-label { font-size: 14px; color: var(--text2); }
+  .upload-sub { font-size: 11px; color: var(--text3); margin-top: 4px; font-family: 'IBM Plex Mono', monospace; }
+  .upload-filename { font-size: 11px; color: var(--green); margin-top: 6px; font-family: 'IBM Plex Mono', monospace; }
+
+  /* Version table */
+  .version-table { width: 100%; border-collapse: collapse; }
+  .version-table thead tr:first-child th { font-family: 'IBM Plex Mono', monospace; font-size: 9px; letter-spacing: 2px; text-transform: uppercase; padding: 0 8px 6px; border-bottom: 1px solid var(--border); }
+  .version-table thead tr:last-child th { font-family: 'IBM Plex Mono', monospace; font-size: 10px; color: var(--text3); padding: 8px 8px 10px; text-align: left; }
+  .th-pos { color: #60a5fa !important; }
+  .th-omo { color: #a78bfa !important; }
+  .th-idx { width: 36px; }
+  .th-sep { width: 16px; }
+  .version-table tbody tr { border-bottom: 1px solid rgba(46,50,72,0.5); }
+  .version-table tbody tr:last-child { border-bottom: none; }
+  .version-table td { padding: 8px; }
+  .td-idx { font-family: 'IBM Plex Mono', monospace; font-size: 11px; color: var(--text3); text-align: center; width: 36px; }
+  .v-input { background: var(--surface2); border: 1px solid var(--border); border-radius: 6px; color: var(--text); font-family: 'IBM Plex Mono', monospace; font-size: 12px; padding: 8px 10px; outline: none; width: 100%; transition: border-color 0.2s; }
+  .v-input:focus { border-color: var(--accent); }
+  .v-input.pos { border-left: 2px solid rgba(96,165,250,0.5); }
+  .v-input.omo { border-left: 2px solid rgba(167,139,250,0.5); }
+
+  .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
+  .form-group { display: flex; flex-direction: column; gap: 6px; }
+  .form-group label { font-size: 11px; color: var(--text2); font-family: 'IBM Plex Mono', monospace; }
+  .form-group input, .form-group select { background: var(--surface2); border: 1px solid var(--border); border-radius: var(--radius); color: var(--text); font-family: 'Noto Sans TC', sans-serif; font-size: 13px; padding: 9px 12px; outline: none; transition: border-color 0.2s; }
+  .form-group input:focus, .form-group select:focus { border-color: var(--accent); }
+  .form-group select option { background: var(--surface2); }
+
+  .btn { padding: 11px 24px; border-radius: var(--radius); border: none; cursor: pointer; font-family: 'Noto Sans TC', sans-serif; font-size: 14px; font-weight: 500; transition: all 0.2s; display: inline-flex; align-items: center; gap: 7px; }
+  .btn-primary { background: var(--accent); color: white; width: 100%; justify-content: center; padding: 13px; }
+  .btn-primary:hover:not(:disabled) { background: #3d5ce0; transform: translateY(-1px); }
+  .btn-primary:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+  .btn-ghost { background: transparent; color: var(--text2); border: 1px solid var(--border); font-size: 13px; padding: 9px 16px; }
+  .btn-ghost:hover { border-color: var(--text2); color: var(--text); }
+  .btn-row { display: flex; gap: 10px; }
+  .btn-row .btn-primary { flex: 1; }
+
+  .processing { display: none; text-align: center; padding: 40px; }
+  .processing.show { display: block; }
+  .spinner { width: 34px; height: 34px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; margin: 0 auto 14px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .processing-text { font-family: 'IBM Plex Mono', monospace; font-size: 12px; color: var(--text2); }
+  .processing-log { margin-top: 10px; font-size: 10px; color: var(--text3); font-family: 'IBM Plex Mono', monospace; line-height: 1.8; }
+
+  .result { display: none; }
+  .result.show { display: block; }
+  .category-block { margin-bottom: 18px; }
+  .category-header { display: flex; align-items: center; gap: 9px; margin-bottom: 8px; }
+  .category-icon { font-size: 16px; }
+  .category-name { font-size: 14px; font-weight: 500; }
+  .category-count { font-family: 'IBM Plex Mono', monospace; font-size: 10px; color: var(--text3); background: var(--surface2); padding: 1px 7px; border-radius: 20px; }
+  .cat-new .category-name { color: #60a5fa; }
+  .cat-bug .category-name { color: #f87171; }
+  .cat-fix .category-name { color: #34d399; }
+  .cat-rd  .category-name { color: #a78bfa; }
+  .issue-item { display: flex; align-items: flex-start; gap: 9px; padding: 9px 10px; border-radius: 6px; border: 1px solid transparent; margin-bottom: 3px; transition: all 0.15s; cursor: pointer; }
+  .issue-item:hover { background: var(--surface2); border-color: var(--border); }
+  .issue-key { font-family: 'IBM Plex Mono', monospace; font-size: 10px; color: var(--accent); background: rgba(79,110,247,0.1); padding: 2px 6px; border-radius: 4px; flex-shrink: 0; margin-top: 1px; }
+  .issue-summary { font-size: 13px; color: var(--text); flex: 1; line-height: 1.5; }
+  .issue-meta { font-family: 'IBM Plex Mono', monospace; font-size: 10px; color: var(--text3); flex-shrink: 0; white-space: nowrap; }
+  .hotfix-badge { color: var(--amber); background: rgba(245,158,11,0.1); padding: 1px 5px; border-radius: 3px; margin-right: 3px; }
+  .label-badge { color: var(--text2); background: var(--surface2); padding: 1px 5px; border-radius: 3px; margin-left: 3px; }
+  .reclassify-select { background: var(--surface); border: 1px solid var(--border); border-radius: 4px; color: var(--text2); font-size: 10px; padding: 2px 5px; cursor: pointer; display: none; flex-shrink: 0; }
+  .issue-item:hover .reclassify-select { display: inline-block; }
+  .preview-box { background: var(--surface2); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; font-family: 'IBM Plex Mono', monospace; font-size: 11px; color: var(--text2); line-height: 1.9; white-space: pre-wrap; max-height: 280px; overflow-y: auto; }
+  .push-status { display: none; padding: 12px 14px; border-radius: var(--radius); font-size: 12px; margin-top: 12px; font-family: 'IBM Plex Mono', monospace; }
+  .push-status.success { background: rgba(16,185,129,0.1); border: 1px solid rgba(16,185,129,0.3); color: var(--green); }
+  .push-status.error { background: rgba(239,68,68,0.1); border: 1px solid rgba(239,68,68,0.3); color: var(--red); }
+  .confirm-box { background: var(--surface2); border-radius: 6px; padding: 14px 16px; margin-bottom: 16px; }
+  .confirm-box .ct { font-size: 14px; font-weight: 500; margin-bottom: 5px; }
+  .confirm-box .cm { font-family: 'IBM Plex Mono', monospace; font-size: 11px; color: var(--text3); }
+  .saved-badge { font-family: 'IBM Plex Mono', monospace; font-size: 10px; color: var(--green); background: rgba(16,185,129,0.1); padding: 2px 8px; border-radius: 4px; opacity: 0; transition: opacity 0.4s; }
+  .saved-badge.show { opacity: 1; }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <div class="logo">POS · Release Note</div>
+    <h1>版本文件<span> 產生器</span></h1>
+    <p class="subtitle">上傳 Jira HTML，填入版本資料，自動分類並推上 Confluence</p>
+  </header>
+
+  <div class="steps">
+    <div class="step active" id="step1"><div class="step-num">1</div>上傳 + 版本</div>
+    <div class="step" id="step2"><div class="step-num">2</div>Confluence 設定</div>
+    <div class="step" id="step3"><div class="step-num">3</div>確認分類</div>
+    <div class="step" id="step4"><div class="step-num">4</div>推上 Confluence</div>
+  </div>
+
+  <!-- STEP 1 -->
+  <div id="panel1">
+    <div class="card">
+      <div class="card-title">Jira 匯出檔案</div>
+      <!-- Source selector -->
+      <div style="display:flex;gap:8px;margin-bottom:14px;">
+        <button class="source-btn active" id="src-pos" onclick="setSource('pos')">
+          <span style="font-size:14px;">💻</span> POS
+        </button>
+        <button class="source-btn" id="src-omo" onclick="setSource('omo')">
+          <span style="font-size:14px;">🏪</span> 中台／OMO
+        </button>
+      </div>
+      <div class="upload-zone" id="zone-jira"
+           ondragover="handleDrag(event)" ondragleave="clearDrag()" ondrop="handleDrop(event)">
+        <input type="file" accept=".html,.htm" onchange="handleFile(event)">
+        <div class="upload-icon">📋</div>
+        <div class="upload-label">Jira Issues HTML</div>
+        <div class="upload-sub">.html · 每個 Sprint 重新上傳</div>
+        <div class="upload-filename" id="jira-filename"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        版本對照表
+        <span class="saved-badge" id="saved-badge">已儲存</span>
+      </div>
+      <table class="version-table">
+        <thead>
+          <tr>
+            <th class="th-idx"></th>
+            <th></th>
+            <th class="th-sep"></th>
+            <th colspan="2" class="th-pos" style="text-align:center;padding-bottom:6px;border-bottom:1px solid rgba(96,165,250,0.2);">── POS ──</th>
+            <th class="th-sep"></th>
+            <th colspan="2" class="th-omo" style="text-align:center;padding-bottom:6px;border-bottom:1px solid rgba(167,139,250,0.2);">── OMO／中台 ──</th>
+            <th></th>
+          </tr>
+          <tr>
+            <th class="th-idx"></th>
+            <th style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--text3);padding:8px 8px 10px;text-align:left;">Sprint #</th>
+            <th class="th-sep"></th>
+            <th class="th-pos">版本號</th>
+            <th class="th-pos">Staging 日期</th>
+            <th class="th-sep"></th>
+            <th class="th-omo">版本號</th>
+            <th class="th-omo">Staging 日期</th>
+            <th style="width:32px;"></th>
+          </tr>
+        </thead>
+        <tbody id="version-tbody"></tbody>
+      </table>
+      <button class="btn-add-row" onclick="addVersionRow()">＋ 新增版本列</button>
+    </div>
+
+    <button class="btn btn-primary" id="btn-next1" onclick="goStep2()" disabled>繼續 →</button>
+  </div>
+
+  <!-- STEP 2 -->
+  <div id="panel2" style="display:none">
+    <div class="card">
+      <div class="card-title">Confluence 設定</div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>頁面標題</label>
+          <input type="text" id="page-title" placeholder="Sprint 121 - Staging POS：1.5.10" oninput="this.dataset.userEdited='1'">
+        </div>
+        <div class="form-group">
+          <label>Space Key</label>
+          <input type="text" id="space-key" placeholder="例：POS">
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Parent 頁面 ID（選填）</label>
+          <input type="text" id="parent-id" placeholder="留空則建在 Space 根目錄">
+        </div>
+        <div class="form-group">
+          <label>操作方式</label>
+          <select id="page-mode">
+            <option value="create">建立新頁面</option>
+            <option value="update">更新現有頁面</option>
+          </select>
+        </div>
+      </div>
+    </div>
+    <div class="btn-row">
+      <button class="btn btn-ghost" onclick="goStep1()">← 返回</button>
+      <button class="btn btn-primary" onclick="classify()">🤖 開始分析與分類</button>
+    </div>
+  </div>
+
+  <!-- STEP 3 -->
+  <div id="panel3" style="display:none">
+    <div class="processing" id="processing">
+      <div class="spinner"></div>
+      <div class="processing-text" id="processing-text">解析 Jira 資料中...</div>
+      <div class="processing-log" id="processing-log"></div>
+    </div>
+    <div class="result" id="result">
+      <div class="card">
+        <div class="card-title">分類結果 <span style="color:var(--text3);font-size:9px;margin-left:6px;">點擊項目可重新分類</span></div>
+        <div id="category-blocks"></div>
+      </div>
+      <div class="card">
+        <div class="card-title">
+          預覽內容
+          <button onclick="copyPreview()" id="copy-btn" style="margin-left:auto;padding:4px 12px;background:var(--surface2);border:1px solid var(--border);border-radius:4px;color:var(--text2);font-family:'IBM Plex Mono',monospace;font-size:10px;cursor:pointer;transition:all 0.2s;" onmouseover="this.style.borderColor='var(--accent)';this.style.color='var(--accent)'" onmouseout="this.style.borderColor='var(--border)';this.style.color='var(--text2)'">複製</button>
+        </div>
+        <div class="preview-box" id="preview-text"></div>
+      </div>
+      <div class="btn-row">
+        <button class="btn btn-ghost" onclick="goStep2()">← 返回</button>
+        <button class="btn btn-primary" onclick="goStep4()">確認，推上 Confluence →</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- STEP 4 -->
+  <div id="panel4" style="display:none">
+    <div class="card">
+      <div class="card-title">推上 Confluence</div>
+      <div class="confirm-box">
+        <div class="ct" id="confirm-title"></div>
+        <div class="cm" id="confirm-meta"></div>
+      </div>
+      <button class="btn btn-primary" id="btn-push" onclick="pushToConfluence()">🚀 確認推上 Confluence</button>
+      <div class="push-status" id="push-status"></div>
+    </div>
+    <button class="btn btn-ghost" style="width:100%;justify-content:center;margin-top:8px;" onclick="resetAll()">重新開始</button>
+  </div>
+</div>
+
+<script>
+const MONTH_MAP = {'一月':'01','二月':'02','三月':'03','四月':'04','五月':'05','六月':'06','七月':'07','八月':'08','九月':'09','十月':'10','十一月':'11','十二月':'12'};
+const CAT_CONFIG = {'新功能':{icon:'🍻',cls:'cat-new'},'錯誤修正':{icon:'🐛',cls:'cat-bug'},'功能調整':{icon:'🔧',cls:'cat-fix'},'RD 紀錄':{icon:'😸',cls:'cat-rd'}};
+const CAT_ORDER = ['新功能','錯誤修正','功能調整','RD 紀錄'];
+const LS_VER = 'pos_rn_versions';
+const LS_CONF = 'pos_rn_confluence';
+
+// Default prefill from 版更文件-POS.xlsx (latest 3 versions)
+const DEFAULT_VERSIONS = [
+  {sprint:'119', posVer:'1.5.8',  posDate:'2026/04/07', omoVer:'1.4.17', omoDate:'2026/04/07'},
+  {sprint:'120', posVer:'1.5.9',  posDate:'2026/04/21', omoVer:'1.4.21', omoDate:'2026/04/21'},
+  {sprint:'121', posVer:'1.5.10', posDate:'2026/05/05', omoVer:'1.4.22', omoDate:'2026/05/05'},
+];
+
+let jiraFile = null;
+let jiraSource = 'pos'; // 'pos' or 'omo'
+let classified = {'新功能':[],'錯誤修正':[],'功能調整':[],'RD 紀錄':[]};
+
+// ── Source selector ──
+function setSource(src) {
+  jiraSource = src;
+  document.getElementById('src-pos').classList.toggle('active', src === 'pos');
+  document.getElementById('src-omo').classList.toggle('active', src === 'omo');
+  // Re-autofill title if not manually edited
+  const field = document.getElementById('page-title');
+  if (field && !field.dataset.userEdited) autoFillTitle();
+}
+
+// ── Init ──
+window.onload = () => {
+  renderVersionTable(loadVersions());
+  loadConfluenceSettings();
+};
+
+function loadVersions() {
+  try { const d = localStorage.getItem(LS_VER); if (d) return JSON.parse(d); } catch(e){}
+  return DEFAULT_VERSIONS.map(r => ({...r}));
+}
+
+function saveVersions() {
+  localStorage.setItem(LS_VER, JSON.stringify(getVersionRows()));
+  const b = document.getElementById('saved-badge');
+  b.classList.add('show');
+  setTimeout(() => b.classList.remove('show'), 1500);
+}
+
+function getVersionRows() {
+  return [...document.getElementById('version-tbody').querySelectorAll('tr')].map(tr => {
+    const ins = tr.querySelectorAll('input');
+    return {sprint:ins[0].value.trim(), posVer:ins[1].value.trim(), posDate:ins[2].value.trim(), omoVer:ins[3].value.trim(), omoDate:ins[4].value.trim()};
+  });
+}
+
+function renderVersionTable(rows) {
+  document.getElementById('version-tbody').innerHTML = rows.map((r,i) => `
+    <tr>
+      <td class="td-idx">${i+1}</td>
+      <td><input class="v-input" style="border-left:2px solid rgba(100,100,120,0.4);width:80px;" placeholder="121" value="${r.sprint||''}" oninput="onVerInput()"></td>
+      <td></td>
+      <td><input class="v-input pos" placeholder="1.5.10" value="${r.posVer||''}" oninput="onVerInput()"></td>
+      <td><input class="v-input pos" placeholder="2026/05/05" value="${r.posDate||''}" oninput="onVerInput()"></td>
+      <td></td>
+      <td><input class="v-input omo" placeholder="1.4.22" value="${r.omoVer||''}" oninput="onVerInput()"></td>
+      <td><input class="v-input omo" placeholder="2026/05/05" value="${r.omoDate||''}" oninput="onVerInput()"></td>
+      <td><button class="btn-del-row" onclick="deleteVersionRow(${i})" title="刪除">✕</button></td>
+    </tr>`).join('');
+}
+
+function addVersionRow() {
+  const rows = getVersionRows();
+  rows.push({posVer:'', posDate:'', omoVer:'', omoDate:''});
+  renderVersionTable(rows);
+  saveVersions();
+  // Focus first input of new row
+  const tbody = document.getElementById('version-tbody');
+  const lastRow = tbody.lastElementChild;
+  if (lastRow) lastRow.querySelector('input').focus();
+}
+
+function deleteVersionRow(idx) {
+  const rows = getVersionRows();
+  if (rows.length <= 1) return; // keep at least 1
+  rows.splice(idx, 1);
+  renderVersionTable(rows);
+  saveVersions();
+  checkReady();
+}
+
+function onVerInput() { saveVersions(); checkReady(); }
+
+function loadConfluenceSettings() {
+  try {
+    const d = localStorage.getItem(LS_CONF);
+    if (d) {
+      const s = JSON.parse(d);
+      if (s.spaceKey) document.getElementById('space-key').value = s.spaceKey;
+      if (s.parentId) document.getElementById('parent-id').value = s.parentId;
+    }
+  } catch(e) {}
+  // Save on change
+  ['space-key','parent-id','page-mode'].forEach(id => {
+    document.getElementById(id).addEventListener('input', saveConfluenceSettings);
+  });
+}
+
+function saveConfluenceSettings() {
+  localStorage.setItem(LS_CONF, JSON.stringify({
+    spaceKey: document.getElementById('space-key').value,
+    parentId: document.getElementById('parent-id').value,
+    pageMode: document.getElementById('page-mode').value,
+  }));
+}
+
+// ── Upload ──
+function handleFile(e) {
+  const f = e.target.files[0]; if (!f) return;
+  jiraFile = f;
+  document.getElementById('jira-filename').textContent = f.name;
+  document.getElementById('zone-jira').classList.add('has-file');
+  checkReady();
+}
+function handleDrag(e) { e.preventDefault(); document.getElementById('zone-jira').classList.add('drag-over'); }
+function clearDrag() { document.getElementById('zone-jira').classList.remove('drag-over'); }
+function handleDrop(e) {
+  e.preventDefault(); clearDrag();
+  const f = e.dataTransfer.files[0]; if (!f) return;
+  jiraFile = f;
+  document.getElementById('jira-filename').textContent = f.name;
+  document.getElementById('zone-jira').classList.add('has-file');
+  checkReady();
+}
+function checkReady() {
+  const hasFile = !!jiraFile;
+  const hasVer = getVersionRows().some(r => r.posVer && r.posDate);
+  document.getElementById('btn-next1').disabled = !(hasFile && hasVer);
+}
+
+// ── Navigation ──
+function setStep(n) {
+  [1,2,3,4].forEach(i => {
+    document.getElementById(`panel${i}`).style.display = i===n?'block':'none';
+    const s = document.getElementById(`step${i}`);
+    s.classList.remove('active','done');
+    if (i<n) s.classList.add('done');
+    if (i===n) s.classList.add('active');
+  });
+}
+function goStep1() { setStep(1); }
+function goStep2() {
+  setStep(2);
+  autoFillTitle();
+}
+
+function autoFillTitle() {
+  const rows = getVersionRows().filter(r => r.posVer || r.omoVer);
+  if (!rows.length) return;
+  const last = rows[rows.length - 1];
+  const sprint = last.sprint ? `Sprint ${last.sprint}` : 'Sprint ?';
+  const ver = jiraSource === 'pos' ? last.posVer : last.omoVer;
+  const system = jiraSource === 'pos' ? 'POS' : 'OMO';
+  const title = `${sprint} - Staging ${system}：${ver}`;
+  const field = document.getElementById('page-title');
+  // Only prefill if empty or previously auto-filled
+  if (!field.dataset.userEdited) field.value = title;
+}
+function goStep4() {
+  setStep(4);
+  document.getElementById('confirm-title').textContent = document.getElementById('page-title').value || '（未填標題）';
+  const space = document.getElementById('space-key').value;
+  const mode = document.getElementById('page-mode').value;
+  const total = Object.values(classified).reduce((a,b)=>a+b.length,0);
+  document.getElementById('confirm-meta').textContent = `Space: ${space||'未填'} · ${mode==='create'?'建立新頁面':'更新現有頁面'} · ${total} 筆 issues`;
+}
+
+// ── Parse Jira ──
+function parseJiraHTML(html) {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const table = doc.getElementById('issuetable');
+  if (!table) return [];
+  const headers = [...table.querySelectorAll('thead th')].map(th => th.dataset.id||'');
+  return [...table.querySelectorAll('tbody tr')].map(row => {
+    const item = {};
+    [...row.querySelectorAll('td')].forEach((cell,i) => {
+      // parent 欄位取 data-issuekey 或文字
+      if (headers[i] === 'parent') {
+        const link = cell.querySelector('a');
+        item['parent'] = link ? (link.dataset.issuekey || link.textContent.trim()) : cell.textContent.trim();
+      } else {
+        item[headers[i]] = cell.textContent.trim();
+      }
+    });
+    return item;
+  }).filter(i => i.issuekey);
+}
+
+function parseJiraDate(raw) {
+  if (!raw) return null;
+  const m = raw.match(/(\d+)\/(.+?)\/(\d+)/);
+  if (!m) return null;
+  const month = MONTH_MAP[m[2]]; if (!month) return null;
+  return new Date(2000+parseInt(m[3]), parseInt(month)-1, parseInt(m[1]));
+}
+
+function parseInputDate(str) {
+  if (!str) return null;
+  const p = str.split('/');
+  if (p.length !== 3) return null;
+  const d = new Date(parseInt(p[0]), parseInt(p[1])-1, parseInt(p[2]));
+  return isNaN(d) ? null : d;
+}
+
+function fmtDate(d) {
+  if (!d||isNaN(d)) return '—';
+  return `${d.getFullYear()}/${String(d.getMonth()+1).padStart(2,'0')}/${String(d.getDate()).padStart(2,'0')}`;
+}
+
+function findVersion(resolvedDate) {
+  const rows = getVersionRows().filter(r => jiraSource === 'pos' ? (r.posVer && r.posDate) : (r.omoVer && r.omoDate));
+  let best = null;
+  const rd = new Date(resolvedDate.getFullYear(), resolvedDate.getMonth(), resolvedDate.getDate());
+  for (const r of rows) {
+    const dateStr = jiraSource === 'pos' ? r.posDate : r.omoDate;
+    const d = parseInputDate(dateStr); if (!d) continue;
+    const vd = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    if (vd <= rd && (!best || vd > parseInputDate(jiraSource === 'pos' ? best.posDate : best.omoDate))) best = r;
+  }
+  return best ? (jiraSource === 'pos' ? best.posVer : best.omoVer) : '';
+}
+
+// ── Classify ──
+const RD_PARENTS = ['RD-782'];
+
+function classifyIssue(issue) {
+  const t = issue.issuetype, s = issue.summary, p = issue.parent || '';
+  // 父系判斷 → RD 紀錄
+  if (RD_PARENTS.some(k => p.includes(k))) return 'RD 紀錄';
+  // 類型直接判斷
+  if (t==='漏洞') return '錯誤修正';
+  if (t==='故事') return '新功能';
+  if (t==='Discussion' || t==='Meeting') return 'RD 紀錄';
+  // 摘要關鍵字 → RD 紀錄
+  const rdKw = ['資安','憑證','CICD','CodeBuild','幽靈點數','Corgi','apple pay','毛孩','基建','檢核表','版更','JavaCat'];
+  if (rdKw.some(k=>s.includes(k))) return 'RD 紀錄';
+  // 摘要關鍵字 → 功能調整
+  const fixKw = ['調整','更新','異動','修改','優化','改善','完善','變更','修正'];
+  if (fixKw.some(k=>s.includes(k))) return '功能調整';
+  // 其他任務預設 → 新功能
+  return '新功能';
+}
+
+async function classify() {
+  setStep(3);
+  document.getElementById('processing').classList.add('show');
+  document.getElementById('result').classList.remove('show');
+  document.getElementById('processing-log').textContent = '';
+
+  const log = msg => {
+    document.getElementById('processing-text').textContent = msg;
+    document.getElementById('processing-log').textContent += msg + '\n';
+  };
+
+  log('讀取 Jira HTML...'); await sleep(200);
+  const html = await readText(jiraFile);
+  const issues = parseJiraHTML(html);
+  log(`找到 ${issues.length} 筆 issues`); await sleep(200);
+  log('分類中...'); await sleep(200);
+
+  classified = {'新功能':[],'錯誤修正':[],'功能調整':[],'RD 紀錄':[]};
+  for (const issue of issues) {
+    const cat = classifyIssue(issue);
+    const resolvedDate = parseJiraDate(issue.resolutiondate||'');
+    const dateStr = resolvedDate ? fmtDate(resolvedDate) : '—';
+    const label = issue.labels||'';
+    const isHotfix = label.includes('HOTFIX') && !label.includes('HOTFIX-STAGING');
+    const version = isHotfix && resolvedDate ? findVersion(resolvedDate) : '';
+    classified[cat].push({key:issue.issuekey, summary:issue.summary, date:dateStr, label, isHotfix, version, cat});
+  }
+
+  log('完成 ✓'); await sleep(300);
+  document.getElementById('processing').classList.remove('show');
+  renderResult();
+  document.getElementById('result').classList.add('show');
+}
+
+// ── Render ──
+function renderResult() {
+  const blocks = document.getElementById('category-blocks');
+  blocks.innerHTML = '';
+  for (const cat of CAT_ORDER) {
+    const items = classified[cat]; if (!items.length) continue;
+    const cfg = CAT_CONFIG[cat];
+    const block = document.createElement('div');
+    block.className = `category-block ${cfg.cls}`;
+    block.innerHTML = `
+      <div class="category-header">
+        <span class="category-icon">${cfg.icon}</span>
+        <span class="category-name">${cat}</span>
+        <span class="category-count">${items.length}</span>
+      </div>
+      ${items.map(item=>`
+        <div class="issue-item" onclick="toggleSelect(this)">
+          <span class="issue-key">${item.key}</span>
+          <span class="issue-summary">${item.summary}</span>
+          <span class="issue-meta">
+            ${item.isHotfix?`<span class="hotfix-badge">HOTFIX ${item.version}</span>`:''}
+            ${item.date}
+            ${item.label&&!item.isHotfix?`<span class="label-badge">#${item.label}</span>`:''}
+          </span>
+          <select class="reclassify-select" onchange="reclassify('${item.key}',this.value)" onclick="event.stopPropagation()">
+            <option value="">移至...</option>
+            ${CAT_ORDER.filter(c=>c!==cat).map(c=>`<option value="${c}">${CAT_CONFIG[c].icon} ${c}</option>`).join('')}
+          </select>
+        </div>`).join('')}`;
+    blocks.appendChild(block);
+  }
+  renderPreview();
+}
+
+function toggleSelect(el) {
+  const sel = el.querySelector('.reclassify-select');
+  if (sel) sel.style.display = sel.style.display==='inline-block'?'none':'inline-block';
+}
+
+function reclassify(key, newCat) {
+  if (!newCat) return;
+  for (const cat of CAT_ORDER) {
+    const idx = classified[cat].findIndex(i=>i.key===key);
+    if (idx!==-1) { const [item]=classified[cat].splice(idx,1); item.cat=newCat; classified[newCat].push(item); break; }
+  }
+  renderResult();
+}
+
+function copyPreview() {
+  const text = document.getElementById('preview-text').textContent;
+  navigator.clipboard.writeText(text).then(() => {
+    const btn = document.getElementById('copy-btn');
+    btn.textContent = '已複製 ✓';
+    btn.style.color = 'var(--green)';
+    btn.style.borderColor = 'var(--green)';
+    setTimeout(() => {
+      btn.textContent = '複製';
+      btn.style.color = 'var(--text2)';
+      btn.style.borderColor = 'var(--border)';
+    }, 2000);
+  });
+}
+
+function renderPreview() {
+  const lines = [];
+  for (const cat of CAT_ORDER) {
+    const items = classified[cat]; if (!items.length) continue;
+    lines.push(`### ${CAT_CONFIG[cat].icon} ${cat}`);
+    items.forEach((item, i) => {
+      let dp = `( ${item.date}`;
+      if (item.isHotfix) dp += ` HOTFIX ${item.version}`;
+      dp += ' )';
+      if (item.label&&!item.isHotfix) dp += ` #${item.label}`;
+      lines.push(`${i+1}. [${item.key}] ${item.summary} ${dp}`);
+    });
+    lines.push('');
+  }
+  document.getElementById('preview-text').textContent = lines.join('\n');
+}
+
+// ── Push ──
+async function pushToConfluence() {
+  const btn = document.getElementById('btn-push');
+  const status = document.getElementById('push-status');
+  btn.disabled = true; btn.textContent = '推送中...'; status.style.display = 'none';
+  const title = document.getElementById('page-title').value;
+  const spaceKey = document.getElementById('space-key').value;
+  const parentId = document.getElementById('parent-id').value;
+  const mode = document.getElementById('page-mode').value;
+  try {
+    const response = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({
+        model: 'claude-sonnet-4-20250514', max_tokens: 1000,
+        system: '你是 Confluence 操作助手，請使用 Atlassian MCP 工具建立或更新頁面。',
+        messages: [{role:'user', content:`請在 Confluence ${mode==='create'?'建立新頁面':'更新現有頁面'}：\n標題：${title}\nSpace Key：${spaceKey}\nParent ID：${parentId||'無'}\n\n內容（storage format HTML）：\n${buildConfluenceHTML()}`}],
+        mcp_servers: [{type:'url', url:'https://mcp.atlassian.com/v1/mcp', name:'atlassian-mcp'}]
+      })
+    });
+    if (response.ok) {
+      status.className = 'push-status success';
+      status.textContent = '✓ 已成功推上 Confluence！';
+      btn.textContent = '✓ 完成';
+    } else throw new Error(`HTTP ${response.status}`);
+  } catch(e) {
+    status.className = 'push-status error';
+    status.textContent = `✗ 推送失敗：${e.message}。請複製預覽內容手動建立。`;
+    btn.disabled = false; btn.textContent = '重試';
+  }
+  status.style.display = 'block';
+}
+
+function buildConfluenceHTML() {
+  let html = '';
+  for (const cat of CAT_ORDER) {
+    const items = classified[cat]; if (!items.length) continue;
+    html += `<h3>${CAT_CONFIG[cat].icon} ${cat}</h3><ol>`;
+    for (const item of items) {
+      let dp = `( ${item.date}`;
+      if (item.isHotfix) dp += ` HOTFIX ${item.version}`;
+      dp += ' )';
+      if (item.label&&!item.isHotfix) dp += ` #${item.label}`;
+      html += `<li>[${item.key}] ${item.summary} ${dp}</li>`;
+    }
+    html += '</ol>';
+  }
+  return html;
+}
+
+// ── Utils ──
+function sleep(ms) { return new Promise(r=>setTimeout(r,ms)); }
+function readText(file) {
+  return new Promise((res,rej) => { const r=new FileReader(); r.onload=e=>res(e.target.result); r.onerror=rej; r.readAsText(file,'utf-8'); });
+}
+function resetAll() {
+  jiraFile = null;
+  classified = {'新功能':[],'錯誤修正':[],'功能調整':[],'RD 紀錄':[]};
+  document.getElementById('jira-filename').textContent = '';
+  document.getElementById('zone-jira').classList.remove('has-file');
+  document.getElementById('btn-next1').disabled = true;
+  document.getElementById('processing-log').textContent = '';
+  setStep(1);
+}
+</script>
+</body>
+</html>
